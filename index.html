@@ -50,7 +50,6 @@
 
   <!-- Làm bài -->
   <section id="exam" class="hidden">
-    <nav id="partNav"></nav>
     <div class="prog" id="prog"></div>
     <div id="questions"></div>
     <div style="text-align:center;margin:20px 0">
@@ -69,7 +68,7 @@
 
 <script>
 // ===== CẤU HÌNH: dán URL Web App (kết thúc bằng /exec) hoặc chỉ mã triển khai =====
-const SERVER = "https://script.google.com/macros/s/AKfycbxmAMbx7H0eNcH0jjtpTDbICiMQFgc0s5g4dRCwSJEicQeX8oV5jYRQ5YJ0WdvelOUhVg/exec";
+const SERVER = "DAN_DIA_CHI_WEB_APP_VAO_DAY";
 // Mã đề phải trùng với mã đề đã tải lên bằng admin.html
 const EXAM_ID = "BAI1-101";
 
@@ -117,8 +116,8 @@ async function start() {
   document.getElementById("timer").classList.remove("hidden");
   answers = {p1: [], p2: [], p3: [], p4: []};
   startedAt = Date.now();
-  renderNav();
-  showPart(1);
+  buildFlat();
+  showQuestion(0);
   timerId = setInterval(tick, 1000);
   tick();
 }
@@ -136,29 +135,74 @@ function tick() {
   if (left <= 0 && !submitted) submit(true);
 }
 
-function renderNav() {
-  const nav = document.getElementById("partNav");
-  nav.innerHTML = "";
-  [1, 2, 3, 4].forEach(p => {
-    const b = document.createElement("button");
-    b.textContent = "Phần " + p;
-    b.id = "tab" + p;
-    b.onclick = () => showPart(p);
-    nav.appendChild(b);
+let FLAT = [];   // danh sách phẳng: mỗi phần tử {p, k} theo thứ tự hiển thị
+let CUR = 0;     // vị trí câu đang hiển thị
+
+function buildFlat() {
+  FLAT = [];
+  [[1, EXAM.p1], [2, EXAM.p2], [3, EXAM.p3], [4, EXAM.p4]].forEach(([p, list]) => {
+    list.forEach((q, k) => FLAT.push({p: p, k: k}));
   });
 }
 
-function showPart(p) {
-  currentPart = p;
-  [1, 2, 3, 4].forEach(k => document.getElementById("tab" + k).classList.toggle("on", k === p));
+function showQuestion(i) {
+  if (i < 0 || i >= FLAT.length) return;
+  CUR = i;
+  const item = FLAT[i];
+  const list = item.p === 1 ? EXAM.p1 : item.p === 2 ? EXAM.p2 : item.p === 3 ? EXAM.p3 : EXAM.p4;
   const box = document.getElementById("questions");
   box.innerHTML = "";
-  const h = document.createElement("h3");
-  h.textContent = PART_NAMES[p];
-  box.appendChild(h);
-  const list = p === 1 ? EXAM.p1 : p === 2 ? EXAM.p2 : p === 3 ? EXAM.p3 : EXAM.p4;
-  list.forEach((q, k) => box.appendChild(renderQuestion(p, q, k)));
+
+  const info = document.createElement("div");
+  info.className = "prog";
+  info.style.marginBottom = "6px";
+  info.textContent = "Câu " + (i + 1) + " / " + FLAT.length + "   •   " + PART_NAMES[item.p];
+  box.appendChild(info);
+
+  box.appendChild(renderQuestion(item.p, list[item.k], item.k));
+
+  const nav = document.createElement("div");
+  nav.style.cssText = "display:flex;justify-content:space-between;gap:10px;margin:10px 0";
+  const prev = document.createElement("button");
+  prev.className = "btn sec";
+  prev.textContent = "« Câu trước";
+  prev.disabled = i === 0;
+  prev.onclick = () => showQuestion(i - 1);
+  const next = document.createElement("button");
+  next.className = "btn";
+  next.textContent = "Câu sau »";
+  next.disabled = i === FLAT.length - 1;
+  next.onclick = () => showQuestion(i + 1);
+  nav.appendChild(prev);
+  nav.appendChild(next);
+  box.appendChild(nav);
+
+  box.appendChild(renderGrid());
   updateProgress();
+  window.scrollTo(0, 0);
+}
+
+// Lưới số câu: bấm để nhảy đến câu. Câu đã trả lời có màu xanh.
+function renderGrid() {
+  const g = document.createElement("div");
+  g.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;margin-top:10px";
+  FLAT.forEach((it, i) => {
+    const b = document.createElement("button");
+    b.textContent = String(i + 1);
+    b.style.cssText = "width:42px;padding:6px 0;font-size:14px;border-radius:5px;border:1px solid #1f3b5c;cursor:pointer;" +
+      (i === CUR ? "background:#e0a100;color:#222;" : (isAnswered(it) ? "background:#d9f2e0;color:#1f3b5c;" : "background:#fff;color:#1f3b5c;"));
+    b.onclick = () => showQuestion(i);
+    g.appendChild(b);
+  });
+  return g;
+}
+
+function isAnswered(it) {
+  const k = it.k;
+  if (it.p === 1) return !!answers.p1[k];
+  if (it.p === 2) return !!(answers.p2[k] && answers.p2[k].length);
+  if (it.p === 3) return !!(answers.p3[k] && answers.p3[k].every(v => v));
+  return !!answers.p4[k];
 }
 
 function renderQuestion(p, q, k) {
@@ -249,7 +293,10 @@ function totals() {
 
 function updateProgress() {
   const t = totals();
-  document.getElementById("prog").textContent = "Đã trả lời: " + t.done + " / " + t.total + " câu (câu phần III tính khi đã chọn đủ 4 ý)";
+  const el = document.getElementById("prog");
+  if (el) el.textContent = "Đã trả lời: " + t.done + " / " + t.total + " câu (câu phần III tính khi đã chọn đủ 4 ý)";
+  const grid = document.querySelector("#questions > div:last-child");
+  if (grid && FLAT.length) { const parent = document.getElementById("questions"); const g = renderGrid(); parent.replaceChild(g, grid); }
 }
 
 function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
